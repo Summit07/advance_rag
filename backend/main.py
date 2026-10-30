@@ -12,6 +12,7 @@ import numpy as np
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sentence_transformers import SentenceTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -20,7 +21,19 @@ from sklearn.metrics.pairwise import cosine_similarity
 # Load settings from .env
 load_dotenv()
 
+# Prevent slow HuggingFace timeout retries when local weights are cached
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 app = FastAPI(title="Advanced RAG Application")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 DEFAULT_URL = "https://www.google.com/"
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
@@ -49,6 +62,12 @@ class IndexRequest(BaseModel):
 
 class QuestionRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1000)
+
+
+class FlexibleQueryRequest(BaseModel):
+    question: str | None = None
+    query: str | None = None
+    top_k: int = 4
 
 
 def validate_public_url(url: str):
@@ -153,8 +172,8 @@ def index_website(url: str):
 
 def get_claude_client():
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
-    if not api_key or api_key == "paste_your_claude_api_key_here":
-        raise HTTPException(status_code=500, detail="Add your Anthropic API key to the .env file.")
+    if not api_key or api_key in ("paste_your_claude_api_key_here", "your_anthropic_api_key_here"):
+        raise HTTPException(status_code=500, detail="Add your Anthropic API key to backend/.env file.")
     return anthropic.Anthropic(api_key=api_key)
 
 
@@ -260,44 +279,147 @@ def home():
     return {
         "application": "Advance Skills Advanced RAG",
         "default_url": DEFAULT_URL,
-        "endpoints": ["/index", "/ask", "/status"]
+        "endpoints": [
+            "/api/health",
+            "/api/indexing/status",
+            "/api/documents",
+            "/api/sample-questions",
+            "/api/indexing/url",
+            "/api/query",
+            "/index",
+            "/status",
+            "/ask"
+        ]
     }
 
 
+# ---------------- Health & Status Endpoints ----------------
+
+@app.get("/api/health")
+@app.get("/health")
+def health_endpoint():
+    return {
+        "status": "healthy",
+        "service": "Advance RAG API",
+        "vector_database": "ChromaDB",
+        "is_indexed": bool(chunks),
+        "total_chunks": len(chunks),
+        "indexed_url": indexed_url
+    }
+
+
+@app.get("/api/indexing/status")
+@app.get("/api/status")
+@app.get("/status")
+def status_endpoint():
+    return {
+        "status": "ready" if chunks else "idle",
+        "indexed": bool(chunks),
+        "is_indexed": bool(chunks),
+        "indexed_url": indexed_url,
+        "total_chunks": len(chunks),
+        "vector_database": "ChromaDB",
+        "collection": COLLECTION_NAME
+    }
+
+
+# ---------------- Documents & Chunks Endpoints ----------------
+
+@app.get("/api/documents")
+def get_documents():
+    return {
+        "total": len(chunks),
+        "total_chunks": len(chunks),
+        "indexed_url": indexed_url,
+        "documents": [
+            {
+                "id": f"chunk-{i}",
+                "chunk_id": f"chunk-{i}",
+                "source": chunk_urls[i] if i < len(chunk_urls) else indexed_url,
+                "content": chunks[i],
+                "text": chunks[i],
+                "chunk_number": i
+            }
+            for i in range(len(chunks))
+        ]
+    }
+
+
+@app.delete("/api/documents")
+@app.delete("/api/indexing")
+@app.post("/api/indexing/clear")
+def clear_documents():
+    global chunks, chunk_urls, tfidf_vectorizer, tfidf_matrix, indexed_url
+    if collection.count() > 0:
+        existing = collection.get(include=[])
+        if existing["ids"]:
+            collection.delete(ids=existing["ids"])
+    chunks = []
+    chunk_urls = []
+    tfidf_vectorizer = None
+    tfidf_matrix = None
+    indexed_url = None
+    return {"message": "All indexed documents cleared successfully", "total_chunks": 0}
+
+
+# ---------------- Sample Questions Endpoint ----------------
+
+@app.get("/api/sample-questions")
+def get_sample_questions():
+    questions = [
+        "What are the main topics discussed on this webpage?",
+        "Summarize the key takeaways in 3 bullet points.",
+        "Explain the primary technical concepts described here.",
+        "What is the background and significance of the subject covered?"
+    ]
+    return {
+        "sample_questions": questions,
+        "questions": questions
+    }
+
+
+# ---------------- Indexing Endpoints ----------------
+
+@app.post("/api/indexing/url")
+@app.post("/api/index")
 @app.post("/index")
 def index_endpoint(request: IndexRequest):
     return index_website(request.url)
 
 
-@app.get("/status")
-def status():
-    return {
-        "indexed": bool(chunks),
-        "indexed_url": indexed_url,
-        "total_chunks": len(chunks),
-        "vector_database": "ChromaDB"
-    }
+# ---------------- Query / Ask Endpoints ----------------
 
-
+@app.post("/api/query")
+@app.post("/api/chat")
+@app.post("/api/ask")
 @app.post("/ask")
-def ask_endpoint(request: QuestionRequest):
-    if not chunks:
-        raise HTTPException(status_code=400, detail="Index a website first using POST /index.")
+def query_endpoint(request: FlexibleQueryRequest):
+    q = (request.question or request.query or "").strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="A question or query is required.")
 
-    queries = expand_query(request.question)
-    documents = retrieve_documents(queries, top_k=4)
+    if not chunks:
+        raise HTTPException(status_code=400, detail="Index a website first before submitting queries.")
+
+    queries = expand_query(q)
+    documents = retrieve_documents(queries, top_k=request.top_k or 4)
 
     try:
-        answer = generate_answer(request.question, documents)
+        answer = generate_answer(q, documents)
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Claude API request failed: {exc}")
 
+    sources = list(dict.fromkeys(doc["source"] for doc in documents))
+
     return {
-        "question": request.question,
-        "expanded_queries": queries,
+        "question": q,
+        "query": q,
         "answer": answer,
-        "sources": list(dict.fromkeys(doc["source"] for doc in documents)),
-        "retrieved_documents": documents
+        "response": answer,
+        "expanded_queries": queries,
+        "sources": sources,
+        "retrieved_documents": documents,
+        "documents": documents
     }
