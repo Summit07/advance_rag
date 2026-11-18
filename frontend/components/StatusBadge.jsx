@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Database, Globe, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Database, Globe, CheckCircle2, AlertTriangle, RefreshCw, Zap } from 'lucide-react';
 
 export default function StatusBadge({ status, loading, onRefresh }) {
   const isOnline = status && status.connected !== false;
   const isIndexed = status && status.indexed;
+  const jevEngine = status?.jev_engine || 'jev-active';
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -32,6 +33,29 @@ export default function StatusBadge({ status, loading, onRefresh }) {
         <Database className="w-3 h-3 text-cyan-400" />
         <span>ChromaDB</span>
       </div>
+
+      {/* Jev Decision Reranker Pill */}
+      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border bg-violet-950/40 border-violet-500/30 text-violet-300" title={`Jev Decision Reranker (${jevEngine})`}>
+        <Zap className="w-3 h-3 text-violet-400" />
+        <span className="font-medium">Jev Reranker</span>
+      </div>
+
+      {/* Active LLM Pill */}
+      {status?.active_llm && status.active_llm !== 'none' && (
+        <div
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
+            status.active_llm === 'groq'
+              ? 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+              : 'bg-indigo-950/40 border-indigo-500/30 text-indigo-300'
+          }`}
+          title={`Active LLM: ${status.active_llm.toUpperCase()} (${status.llm_model})`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-current" />
+          <span className="font-medium">
+            {status.active_llm === 'groq' ? '⚡ Groq (Primary)' : 'Claude'}
+          </span>
+        </div>
+      )}
 
       {/* Indexed Status Pill */}
       <div

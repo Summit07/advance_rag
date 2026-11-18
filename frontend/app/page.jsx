@@ -105,6 +105,9 @@ export default function Home() {
         expanded_queries: result.expanded_queries || [],
         retrieved_documents: result.retrieved_documents || [],
         sources: result.sources || [],
+        jev_decision: result.jev_decision || null,
+        llm_provider: result.llm_provider || null,
+        llm_model: result.llm_model || null,
         timestamp: new Date().toLocaleTimeString(),
       };
       setMessages((prev) => [...prev, assistantMessage]);
@@ -116,7 +119,7 @@ export default function Home() {
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `⚠️ **Query Error**: ${err.message || 'An error occurred while communicating with the backend.'}\n\nPlease check your Anthropic API Key in \`backend/.env\` and make sure the FastAPI server is running.`,
+          content: `⚠️ **Query Error**: ${err.message || 'An error occurred while communicating with the backend.'}\n\nPlease check your \`GROQ_API_KEY\` (primary) or \`ANTHROPIC_API_KEY\` (fallback) in \`backend/.env\` and make sure the FastAPI server is running.`,
           expanded_queries: [],
           retrieved_documents: [],
           sources: [],

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Layers, Sparkles, Database, Search, Cpu, ChevronDown, ChevronUp } from 'lucide-react';
+import { Layers, Sparkles, Database, Search, Cpu, ChevronDown, ChevronUp, Zap } from 'lucide-react';
 
 export default function PipelineExplainer() {
   const [isOpen, setIsOpen] = useState(false);
@@ -14,7 +14,7 @@ export default function PipelineExplainer() {
       >
         <span className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-cyan-400" />
-          Advance RAG Architecture
+          Advance RAG Pipeline + Jev Decision
         </span>
         {isOpen ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
       </button>
@@ -25,31 +25,31 @@ export default function PipelineExplainer() {
             <Sparkles className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
             <div>
               <span className="font-semibold text-slate-200 block">1. Multi-Query Expansion</span>
-              Claude writes alternative search queries to capture varied vocabulary and increase retrieval recall.
+              Claude writes alternative search queries to capture varied vocabulary and boost candidate recall.
             </div>
           </div>
 
           <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-950/60 border border-slate-800">
             <Database className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold text-slate-200 block">2. ChromaDB Dense Vectors</span>
-              Local MiniLM-L6-v2 embeddings indexed into ChromaDB with cosine similarity vector search.
+              <span className="font-semibold text-slate-200 block">2. Hybrid Retrieval (ChromaDB + TF-IDF)</span>
+              65% Dense semantic vectors (MiniLM-L6-v2) + 35% Sparse keyword matching retrieve broad candidates.
             </div>
           </div>
 
           <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-            <Search className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <Zap className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold text-slate-200 block">3. TF-IDF Keyword Matcher</span>
-              In-memory TF-IDF sparse vectorizer captures precise acronyms, names, and exact keywords.
+              <span className="font-semibold text-slate-200 block">3. Jev Fast Decision Reranking (TypeSafe AI)</span>
+              Evaluates evidence usefulness, filters out irrelevant noise (&lt; threshold), saving LLM tokens and time.
             </div>
           </div>
 
           <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-950/60 border border-slate-800">
-            <Cpu className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+            <Cpu className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold text-slate-200 block">4. Hybrid Fusion & Generation</span>
-              Weighted ranking (65% Semantic + 35% Keyword) selects Top-K chunks to ground Claude’s answer.
+              <span className="font-semibold text-slate-200 block">4. Grounded Answer Synthesis</span>
+              Claude receives only high-purity, Jev-verified chunks to generate accurate, hallucination-free answers.
             </div>
           </div>
         </div>

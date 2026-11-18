@@ -25,7 +25,7 @@ export default function Navbar({ status, loadingStatus, onRefreshStatus, onOpenS
               </span>
             </div>
             <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
-              Multi-Query Expansion • Semantic Vector (ChromaDB) • TF-IDF Keyword • Claude
+              Multi-Query • ChromaDB + TF-IDF • Jev Reranking • Groq (Primary) / Claude (Fallback)
             </p>
           </div>
         </div>

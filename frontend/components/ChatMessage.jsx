@@ -14,6 +14,8 @@ import {
   Sparkles,
   BarChart2,
   Quote,
+  Zap,
+  Filter,
 } from 'lucide-react';
 
 export default function ChatMessage({ message }) {
@@ -21,6 +23,7 @@ export default function ChatMessage({ message }) {
   const [copied, setCopied] = useState(false);
   const [showQueries, setShowQueries] = useState(false);
   const [showChunks, setShowChunks] = useState(false);
+  const [showJev, setShowJev] = useState(false);
   const [expandedChunkIndex, setExpandedChunkIndex] = useState(null);
 
   const handleCopy = () => {
@@ -68,10 +71,24 @@ export default function ChatMessage({ message }) {
         <div className="rounded-2xl rounded-tl-sm border border-slate-800 bg-slate-900/60 p-4 text-slate-100 text-sm shadow-lg backdrop-blur-md">
           {/* Answer Header */}
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800/80">
-            <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              Advance RAG Response
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                Advance RAG Response
+              </span>
+              {message.llm_provider && (
+                <span
+                  className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                    message.llm_provider === 'groq'
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                      : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+                  }`}
+                  title={message.llm_model}
+                >
+                  {message.llm_provider === 'groq' ? '⚡ Groq' : 'Claude'} ({message.llm_model})
+                </span>
+              )}
+            </div>
             <button
               onClick={handleCopy}
               className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 transition-colors px-2 py-0.5 rounded-md hover:bg-slate-800"
@@ -149,7 +166,47 @@ export default function ChatMessage({ message }) {
               {showChunks ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </button>
           )}
+
+          {/* Jev Decision Toggle */}
+          {message.jev_decision && (
+            <button
+              onClick={() => setShowJev(!showJev)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
+                showJev
+                  ? 'bg-violet-950/60 border-violet-500/40 text-violet-300'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <Zap className="w-3 h-3 text-violet-400" />
+              <span>Jev Reranker ({message.jev_decision.selected_count}/{message.jev_decision.candidate_count})</span>
+              {showJev ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          )}
         </div>
+
+        {/* Collapsible Jev Decision Drawer */}
+        {showJev && message.jev_decision && (
+          <div className="p-3.5 rounded-xl border border-violet-500/20 bg-violet-950/20 space-y-2 animate-fadeIn text-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-violet-300 font-semibold">
+                <Zap className="w-3.5 h-3.5 text-violet-400" />
+                <span>Jev Fast Decision Reranking (TypeSafe AI)</span>
+              </div>
+              <span className="text-[10px] text-violet-300 font-mono px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20">
+                {message.jev_decision.engine}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Evaluated evidence usefulness across <strong>{message.jev_decision.candidate_count} candidate chunks</strong>, dropped <strong>{message.jev_decision.filtered_out_count} noise chunks</strong> (&lt; {message.jev_decision.threshold} cutoff), and passed <strong>{message.jev_decision.selected_count} high-confidence chunks</strong> to Claude.
+            </p>
+            {message.jev_decision.tokens_saved_estimate > 0 && (
+              <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-400 font-medium">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>Saved ~{message.jev_decision.tokens_saved_estimate} prompt tokens, reducing LLM latency and API cost.</span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Collapsible Expanded Queries Drawer */}
         {showQueries && hasExpandedQueries && (
