@@ -2,7 +2,7 @@
 
 An end-to-end, production-ready **Advanced Hybrid RAG** application built with a high-performance **FastAPI** backend and a sleek, interactive **Next.js** frontend.
 
-This project implements advanced retrieval techniques including **Multi-Query Expansion**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, and **Grounded Generation via Anthropic Claude**, complete with full UI explainability and retrieval score inspection.
+This project implements advanced retrieval techniques including **Multi-Query Expansion**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, **Jev Fast Decision Reranking**, and **Grounded Generation via Groq (Primary) with Anthropic Claude Fallback**, complete with full UI explainability and retrieval score inspection.
 
 ---
 
@@ -38,7 +38,9 @@ Unlike standard naive RAG systems that rely solely on dense semantic vector matc
 - 🔀 **Multi-Query Expansion**: Uses Claude to rephrase user questions into alternative search queries to maximize retrieval recall.
 - ⚖️ **Weighted Hybrid Fusion**: Combines semantic and keyword scores using the weighted formula:
   $$\text{Score} = 0.65 \times \text{Semantic} + 0.35 \times \text{Keyword}$$
-- 🛡️ **Grounded Synthesis**: Claude produces strictly grounded responses citing indexed sources and avoiding hallucination.
+- ⚡ **Jev Fast Decision Reranker (TypeSafe AI)**: High-speed decision model evaluating evidence usefulness, filtering out noise below a strict cutoff threshold (default 0.20), cutting LLM token costs and latency before generation.
+- ⚡ **Dual LLM Architecture (Groq + Claude Fallback)**: Ultra-fast generation using Groq as the primary engine (e.g. `openai/gpt-oss-120b` or `llama-3.3-70b-versatile`), with automatic fallback to Anthropic Claude.
+- 🛡️ **Grounded Synthesis**: Produces strictly grounded responses citing indexed sources and avoiding hallucination.
 - 🖥️ **Full UI Explainability**: Inspect query variations, similarity match percentages, source excerpts, and backend metrics in real-time.
 
 ---
@@ -70,7 +72,7 @@ Unlike standard naive RAG systems that rely solely on dense semantic vector matc
 [ ChromaDB Storage (Persistent) ] [ In-Memory TF-IDF Matrix ]
 ```
 
-### 2. Hybrid Retrieval & Generation Pipeline
+### 2. Hybrid Retrieval, Jev Decision Reranking & Generation Pipeline
 
 ```
 [ User Question ]
@@ -80,27 +82,26 @@ Unlike standard naive RAG systems that rely solely on dense semantic vector matc
    └── Generates 2 alternative search queries
         │
         ▼
-[ Multi-Query Hybrid Search ]
- ├── Semantic Search: ChromaDB Cosine Similarity
- └── Keyword Search: TF-IDF Cosine Similarity
+[ Multi-Query Hybrid Search (ChromaDB 65% + TF-IDF 35%) ]
+   └── Pulls broader candidate pool (e.g. 8 candidates)
         │
         ▼
-[ Hybrid Score Fusion ]
-   Score = (0.65 × Semantic) + (0.35 × Keyword)
+[ Jev Fast Decision Reranker (TypeSafe AI Decision Engine) ]
+ ├── Evidence usefulness scoring & calibration
+ ├── Relevance decision gating (< 0.20 threshold dropped)
+ └── Drastically cuts prompt tokens & LLM generation latency
         │
         ▼
-[ Top-K Document Re-ranking (Top 4 Chunks) ]
+[ Purified Top-K Chunks Grounded Context Assembly ]
         │
         ▼
-[ Grounded Context Prompt Assembly ]
-        │
-        ▼
-[ Claude Generation (claude-sonnet-4-5) ]
+[ Grounded Claude Generation (claude-sonnet-4-5) ]
         │
         ▼
 [ Next.js UI Presentation ]
  ├── Streamed/Rendered Answer
  ├── Query Expansion Inspector Drawer
+ ├── Jev Decision Telemetry (Dropped Chunks & Saved Tokens)
  └── Retrieved Chunks & Score Progress Bars
 ```
 
@@ -311,10 +312,14 @@ curl -X POST http://localhost:8000/api/query \
 
 | Variable | Default Value | Description |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *(Required)* | Anthropic API key for query expansion and generation |
+| `GROQ_API_KEY` | *(Primary)* | Groq API key for ultra-fast query expansion and answer generation |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model identifier (e.g. `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`) |
+| `ANTHROPIC_API_KEY` | *(Fallback)* | Anthropic API key used if `GROQ_API_KEY` is not set or fails |
 | `CLAUDE_MODEL` | `claude-sonnet-4-5` | Anthropic model identifier |
 | `CHROMA_PATH` | `./chroma_db` | Storage path for ChromaDB vector embeddings |
 | `HF_HUB_OFFLINE` | `1` | Uses cached HuggingFace models offline without network wait |
+| `TYPESAFE_API_KEY` | *(Optional)* | TypeSafe Jev Decision Model API key for cloud decision reranking |
+| `JEV_THRESHOLD` | `0.20` | Cutoff threshold for dropping noise chunks during Jev decision gating |
 
 ### Frontend (`frontend/.env.local`)
 

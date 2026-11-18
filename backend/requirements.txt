@@ -1,6 +1,7 @@
 fastapi     # API'S - GET,POST,PUT,DELETE
 uvicorn     # light weight http server
-anthropic   # llm
+anthropic   # fallback llm
+groq        # primary high-speed llm
 chromadb    # vecordb
 requests    # send requests and receives responses
 beautifulsoup4 # read content from html pages
@@ -8,6 +9,7 @@ python-dotenv # load .env file
 sentence-transformers   # create embeddings
 scikit-learn    # keyword-search
 numpy   # numerical python
+jev-reranker # fast decision model for reranking & noise filtering
 
 
 # python -m venv venv

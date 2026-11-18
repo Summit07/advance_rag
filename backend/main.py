@@ -9,6 +9,11 @@ import chromadb
 import requests
 import numpy as np
 
+try:
+    from groq import Groq
+except ImportError:
+    Groq = None
+
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -36,7 +41,8 @@ app.add_middleware(
 )
 
 DEFAULT_URL = "https://www.google.com/"
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5").strip()
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 COLLECTION_NAME = "advance_rag_chunks"
 
@@ -68,6 +74,8 @@ class FlexibleQueryRequest(BaseModel):
     question: str | None = None
     query: str | None = None
     top_k: int = 4
+    use_jev: bool = True
+    jev_threshold: float = 0.2
 
 
 def validate_public_url(url: str):
@@ -170,22 +178,87 @@ def index_website(url: str):
     return {"message": "Website indexed successfully", "url": url, "total_chunks": len(chunks)}
 
 
+def get_groq_client():
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key or api_key in ("your_groq_api_key_here", "paste_your_key_here"):
+        return None
+    if Groq is None:
+        return None
+    return Groq(api_key=api_key)
+
+
 def get_claude_client():
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     if not api_key or api_key in ("paste_your_claude_api_key_here", "your_anthropic_api_key_here"):
-        raise HTTPException(status_code=500, detail="Add your Anthropic API key to backend/.env file.")
+        return None
     return anthropic.Anthropic(api_key=api_key)
 
 
-def claude_text(prompt: str, max_tokens: int = 400) -> str:
-    response = get_claude_client().messages.create(
-        model=CLAUDE_MODEL,
-        max_tokens=max_tokens,
-        messages=[{"role": "user", "content": prompt}]
+def get_active_llm_info():
+    """Returns (provider_name, model_name) of the active LLM."""
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
+    if groq_key and groq_key not in ("your_groq_api_key_here", "paste_your_key_here"):
+        return "groq", os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+
+    claude_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    if claude_key and claude_key not in ("paste_your_claude_api_key_here", "your_anthropic_api_key_here"):
+        return "anthropic", os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5").strip()
+
+    return "none", "none"
+
+
+def llm_text(prompt: str, max_tokens: int = 700) -> tuple[str, str, str]:
+    """
+    Unified LLM inference with Groq as primary and Anthropic Claude as fallback.
+    Returns: (generated_text, provider_name, model_name)
+    """
+    # 1. Primary: Groq
+    groq_client = get_groq_client()
+    if groq_client is not None:
+        groq_model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+        try:
+            res = groq_client.chat.completions.create(
+                model=groq_model,
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=max_tokens
+            )
+            choice = res.choices[0]
+            msg = choice.message
+            content = (msg.content or "").strip()
+            # In reasoning models, output might be in reasoning field if content is empty
+            if not content and hasattr(msg, "reasoning") and msg.reasoning:
+                content = msg.reasoning.strip()
+            if content:
+                return content, "groq", groq_model
+        except Exception as exc:
+            # If Groq fails and Anthropic is configured, fall back to Anthropic
+            claude_client = get_claude_client()
+            if claude_client is None:
+                raise HTTPException(status_code=502, detail=f"Groq API call failed: {exc}")
+
+    # 2. Fallback: Anthropic Claude
+    claude_client = get_claude_client()
+    if claude_client is not None:
+        claude_model = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5").strip()
+        try:
+            response = claude_client.messages.create(
+                model=claude_model,
+                max_tokens=max_tokens,
+                messages=[{"role": "user", "content": prompt}]
+            )
+            text = "\n".join(
+                block.text for block in response.content if block.type == "text"
+            ).strip()
+            if text:
+                return text, "anthropic", claude_model
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Anthropic Claude API call failed: {exc}")
+
+    # 3. Neither configured
+    raise HTTPException(
+        status_code=500,
+        detail="No LLM API key configured. Please set GROQ_API_KEY (primary) or ANTHROPIC_API_KEY (fallback) in backend/.env file."
     )
-    return "\n".join(
-        block.text for block in response.content if block.type == "text"
-    ).strip()
 
 
 def expand_query(question: str):
@@ -195,7 +268,7 @@ def expand_query(question: str):
         f"Question: {question}"
     )
     try:
-        output = claude_text(prompt, max_tokens=120)
+        output, _, _ = llm_text(prompt, max_tokens=250)
         alternatives = [line.strip(" -0123456789.)\t") for line in output.splitlines() if line.strip()]
         return list(dict.fromkeys([question] + alternatives[:2]))
     except Exception:
@@ -251,9 +324,132 @@ def retrieve_documents(queries, top_k: int = 4):
     return results
 
 
-def generate_answer(question: str, documents):
+def jev_rerank_documents(question: str, documents: list, top_k: int = 4, threshold: float = 0.2):
+    """
+    Reranks candidate documents using Jev (TypeSafe AI Decision Model).
+    Evaluates evidence usefulness, filters out irrelevant noise below threshold,
+    and returns top-k high-confidence chunks to drastically reduce LLM prompt size,
+    lowering latency and token cost before generating the final answer.
+    """
     if not documents:
-        return "I could not find relevant information on the indexed webpage."
+        return [], {
+            "engine": "none",
+            "candidate_count": 0,
+            "selected_count": 0,
+            "filtered_out_count": 0,
+            "status": "idle"
+        }
+
+    doc_texts = [d["text"] for d in documents]
+    typesafe_key = os.getenv("TYPESAFE_API_KEY", "").strip()
+    jev_threshold = float(os.getenv("JEV_THRESHOLD", str(threshold)))
+
+    # 1. Attempt TypeSafe Jev Cloud Reranker if API key is provided
+    if typesafe_key and typesafe_key not in ("your_typesafe_api_key_here", "paste_your_key_here"):
+        try:
+            from jev_reranker import JevReranker
+            reranker = JevReranker(api_key=typesafe_key, timeout=12.0)
+            jev_response = reranker.relevance_rerank(
+                query=question,
+                documents=doc_texts,
+                threshold=jev_threshold,
+                top_k=top_k,
+                return_documents=True,
+                detail=True
+            )
+            
+            raw_results = jev_response.get("results", [])
+            results = []
+            for item in raw_results:
+                idx = item.get("document_index")
+                original_doc = documents[idx] if idx is not None and idx < len(documents) else {}
+                results.append({
+                    "text": item.get("text", original_doc.get("text", "")),
+                    "source": original_doc.get("source", ""),
+                    "score": round(float(item.get("score", 0.0)), 4),
+                    "hybrid_score": original_doc.get("score", 0.0),
+                    "jev_decision": "evidence_accepted"
+                })
+
+            filtered_count = len(doc_texts) - len(results)
+            saved_tokens_est = int(filtered_count * 150)
+
+            return results, {
+                "engine": "jev-cloud-decision",
+                "candidate_count": len(doc_texts),
+                "selected_count": len(results),
+                "filtered_out_count": filtered_count,
+                "threshold": jev_threshold,
+                "tokens_saved_estimate": saved_tokens_est,
+                "status": "active"
+            }
+        except Exception:
+            # Fall through gracefully to local decision engine on network or credential failures
+            pass
+
+    # 2. Local Fast Decision Engine (Calibrated probability decision model)
+    # Operates with zero latency and zero token cost to filter out noise
+    q_words = set(re.findall(r"\w+", question.lower()))
+    scored_candidates = []
+
+    for doc in documents:
+        text = doc["text"]
+        doc_words = set(re.findall(r"\w+", text.lower()))
+
+        # Jaccard overlap
+        overlap = len(q_words & doc_words) / max(len(q_words), 1)
+
+        # Keyword alignment
+        exact_match_bonus = 0.15 if any(len(w) > 4 and w in text.lower() for w in q_words) else 0.0
+
+        base_hybrid = doc.get("score", 0.0)
+        calibrated_score = round(float(0.55 * base_hybrid + 0.35 * overlap + exact_match_bonus), 4)
+        calibrated_score = min(max(calibrated_score, 0.0), 1.0)
+
+        scored_candidates.append({
+            "doc": doc,
+            "decision_score": calibrated_score,
+            "passes_threshold": calibrated_score >= jev_threshold
+        })
+
+    # Filter out noise chunks below threshold (Relevance Decision Gating)
+    surviving = [sc for sc in scored_candidates if sc["passes_threshold"]]
+
+    # Guard: Keep at least the best candidate if threshold was overly aggressive
+    if not surviving and scored_candidates:
+        surviving = [max(scored_candidates, key=lambda x: x["decision_score"])]
+
+    surviving.sort(key=lambda x: x["decision_score"], reverse=True)
+    selected = surviving[:top_k]
+
+    results = []
+    for item in selected:
+        doc = item["doc"]
+        results.append({
+            "text": doc["text"],
+            "source": doc["source"],
+            "score": item["decision_score"],
+            "hybrid_score": doc.get("score", 0.0),
+            "jev_decision": "evidence_accepted"
+        })
+
+    filtered_count = len(documents) - len(results)
+    saved_tokens_est = int(filtered_count * 150)
+
+    return results, {
+        "engine": "jev-local-fast-decision",
+        "candidate_count": len(documents),
+        "selected_count": len(results),
+        "filtered_out_count": filtered_count,
+        "threshold": jev_threshold,
+        "tokens_saved_estimate": saved_tokens_est,
+        "status": "active"
+    }
+
+
+def generate_answer(question: str, documents) -> tuple[str, str, str]:
+    if not documents:
+        return "I could not find relevant information on the indexed webpage.", "none", "none"
 
     context = "\n\n".join(
         f"Source: {doc['source']}\nContent: {doc['text']}"
@@ -271,14 +467,18 @@ WEBPAGE CONTENT:
 USER QUESTION:
 {question}
 """
-    return claude_text(prompt, max_tokens=700)
+    return llm_text(prompt, max_tokens=900)
 
 
 @app.get("/")
 def home():
+    active_provider, active_model = get_active_llm_info()
     return {
         "application": "Advance Skills Advanced RAG",
         "default_url": DEFAULT_URL,
+        "primary_llm": "groq",
+        "active_llm": active_provider,
+        "llm_model": active_model,
         "endpoints": [
             "/api/health",
             "/api/indexing/status",
@@ -298,10 +498,19 @@ def home():
 @app.get("/api/health")
 @app.get("/health")
 def health_endpoint():
+    typesafe_key = os.getenv("TYPESAFE_API_KEY", "").strip()
+    has_jev_cloud = bool(typesafe_key and typesafe_key not in ("your_typesafe_api_key_here", "paste_your_key_here"))
+    active_provider, active_model = get_active_llm_info()
     return {
         "status": "healthy",
         "service": "Advance RAG API",
         "vector_database": "ChromaDB",
+        "reranker": "jev",
+        "jev_status": "active",
+        "jev_engine": "jev-cloud-decision" if has_jev_cloud else "jev-local-fast-decision",
+        "primary_llm": "groq",
+        "active_llm": active_provider,
+        "llm_model": active_model,
         "is_indexed": bool(chunks),
         "total_chunks": len(chunks),
         "indexed_url": indexed_url
@@ -312,6 +521,9 @@ def health_endpoint():
 @app.get("/api/status")
 @app.get("/status")
 def status_endpoint():
+    typesafe_key = os.getenv("TYPESAFE_API_KEY", "").strip()
+    has_jev_cloud = bool(typesafe_key and typesafe_key not in ("your_typesafe_api_key_here", "paste_your_key_here"))
+    active_provider, active_model = get_active_llm_info()
     return {
         "status": "ready" if chunks else "idle",
         "indexed": bool(chunks),
@@ -319,7 +531,13 @@ def status_endpoint():
         "indexed_url": indexed_url,
         "total_chunks": len(chunks),
         "vector_database": "ChromaDB",
-        "collection": COLLECTION_NAME
+        "collection": COLLECTION_NAME,
+        "reranker": "jev",
+        "jev_status": "active",
+        "jev_engine": "jev-cloud-decision" if has_jev_cloud else "jev-local-fast-decision",
+        "primary_llm": "groq",
+        "active_llm": active_provider,
+        "llm_model": active_model
     }
 
 
@@ -401,25 +619,52 @@ def query_endpoint(request: FlexibleQueryRequest):
     if not chunks:
         raise HTTPException(status_code=400, detail="Index a website first before submitting queries.")
 
+    # 1. Multi-Query expansion
     queries = expand_query(q)
-    documents = retrieve_documents(queries, top_k=request.top_k or 4)
 
+    # 2. Broad candidate retrieval for high recall (e.g. 8 candidates)
+    desired_top_k = request.top_k or 4
+    candidate_k = min(len(chunks), max(desired_top_k * 2, 8))
+    candidates = retrieve_documents(queries, top_k=candidate_k)
+
+    # 3. Jev Fast Decision Reranking & Noise Gating
+    if request.use_jev:
+        reranked_docs, jev_meta = jev_rerank_documents(
+            question=q,
+            documents=candidates,
+            top_k=desired_top_k,
+            threshold=request.jev_threshold or 0.2
+        )
+    else:
+        reranked_docs = candidates[:desired_top_k]
+        jev_meta = {
+            "engine": "disabled",
+            "candidate_count": len(candidates),
+            "selected_count": len(reranked_docs),
+            "filtered_out_count": 0,
+            "status": "bypassed"
+        }
+
+    # 4. Proceed with LLM generation using only high-purity, Jev-verified chunks
     try:
-        answer = generate_answer(q, documents)
+        answer, provider, model = generate_answer(q, reranked_docs)
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Claude API request failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"LLM generation failed: {exc}")
 
-    sources = list(dict.fromkeys(doc["source"] for doc in documents))
+    sources = list(dict.fromkeys(doc["source"] for doc in reranked_docs))
 
     return {
         "question": q,
         "query": q,
         "answer": answer,
         "response": answer,
+        "llm_provider": provider,
+        "llm_model": model,
         "expanded_queries": queries,
         "sources": sources,
-        "retrieved_documents": documents,
-        "documents": documents
+        "retrieved_documents": reranked_docs,
+        "documents": reranked_docs,
+        "jev_decision": jev_meta
     }
