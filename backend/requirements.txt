@@ -8,7 +8,6 @@ python-dotenv # load .env file
 sentence-transformers   # create embeddings
 scikit-learn    # keyword-search
 numpy   # numerical python
-streamlit   # used to build user interfaces 
 
 
 # python -m venv venv
