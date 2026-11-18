@@ -277,6 +277,21 @@ advance_rag/
 - **Scikit-Learn**: `TfidfVectorizer` and `cosine_similarity` for sparse keyword search.
 - **BeautifulSoup4**: HTML parsing and cleaning.
 
+### Interactive Swagger & OpenAPI Documentation
+
+FastAPI auto-generates interactive API exploration consoles with full schema definitions, field validations, and example payloads:
+
+- **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs) (Interactive "Try it out" test console with grouped tags, schemas, and live execution)
+- **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc) (Clean, structured technical API specification)
+- **OpenAPI JSON**: [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json)
+
+The Swagger interface is organized into 5 logical OpenAPI tags:
+1. `Retrieval & Question Answering`: `/api/query` (Multi-query expansion, hybrid candidate search, Jev decision reranking, and Groq/Claude answer generation).
+2. `Web Ingestion & Indexing`: `/api/indexing/url` (Scrape HTML via BeautifulSoup4, sliding-window chunking, dense ChromaDB embeddings, and TF-IDF fitting).
+3. `Documents & Corpus`: `/api/documents` (List all indexed chunks and metadata, or clear the vector database).
+4. `System & Health`: `/`, `/api/health`, `/api/indexing/status` (Health diagnostics, active LLM provider, Jev reranker engine, and chunk metrics).
+5. `Sample Prompts`: `/api/sample-questions` (Starter prompt recommendations).
+
 ### API Endpoints Reference
 
 | Method | Endpoint | Description | Request Body / Parameters |

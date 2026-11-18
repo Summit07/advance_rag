@@ -23,7 +23,7 @@ export default function SettingsModal({ isOpen, onClose, onSave }) {
     setTestResult(null);
     try {
       const cleanUrl = apiUrl.trim().replace(/\/+$/, '');
-      const res = await fetch(`${cleanUrl}/status`);
+      const res = await fetch(`${cleanUrl}/api/indexing/status`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setTestResult({

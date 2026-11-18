@@ -4,8 +4,13 @@
 
 const getApiBaseUrl = () => {
   if (typeof window !== 'undefined') {
-    const customUrl = localStorage.getItem('advance_rag_api_url');
-    if (customUrl) return customUrl.replace(/\/+$/, '');
+    let customUrl = localStorage.getItem('advance_rag_api_url');
+    if (customUrl) {
+      customUrl = customUrl.replace(/\/+$/, '');
+      // Strip any accidental trailing /api/v1 or /v1 suffixes
+      customUrl = customUrl.replace(/\/api\/v1\/?$/, '').replace(/\/v1\/?$/, '');
+      return customUrl;
+    }
   }
   return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 };
@@ -13,7 +18,7 @@ const getApiBaseUrl = () => {
 export async function fetchStatus() {
   const baseUrl = getApiBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/status`, {
+    const res = await fetch(`${baseUrl}/api/indexing/status`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -24,8 +29,13 @@ export async function fetchStatus() {
   } catch (err) {
     // If direct fetch fails, try Next.js proxy fallback
     try {
-      const fallbackRes = await fetch('/api/backend/status');
+      const fallbackRes = await fetch('/api/indexing/status');
       if (fallbackRes.ok) return await fallbackRes.json();
+    } catch {}
+    // Try legacy /status fallback
+    try {
+      const legacyRes = await fetch(`${baseUrl}/status`);
+      if (legacyRes.ok) return await legacyRes.json();
     } catch {}
     throw new Error(`FastAPI backend is offline (${baseUrl}). Please start backend with: uvicorn main:app --reload --port 8000`);
   }
@@ -37,15 +47,15 @@ export async function indexUrl(url) {
 
   let res;
   try {
-    res = await fetch(`${baseUrl}/index`, {
+    res = await fetch(`${baseUrl}/api/indexing/url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: trimmedUrl }),
     });
   } catch (err) {
-    // Try fallback proxy
+    // Try Next.js proxy fallback
     try {
-      res = await fetch('/api/backend/index', {
+      res = await fetch('/api/indexing/url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmedUrl }),
@@ -68,15 +78,15 @@ export async function askQuestion(question) {
 
   let res;
   try {
-    res = await fetch(`${baseUrl}/ask`, {
+    res = await fetch(`${baseUrl}/api/query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: trimmedQ }),
     });
   } catch (err) {
-    // Try fallback proxy
+    // Try Next.js proxy fallback
     try {
-      res = await fetch('/api/backend/ask', {
+      res = await fetch('/api/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: trimmedQ }),
