@@ -1,15 +1,23 @@
 fastapi     # API'S - GET,POST,PUT,DELETE
 uvicorn     # light weight http server
-anthropic   # fallback llm
-groq        # primary high-speed llm
-chromadb    # vecordb
+anthropic   # fallback llm client
+groq        # primary high-speed llm client
+chromadb    # vector database
 requests    # send requests and receives responses
 beautifulsoup4 # read content from html pages
 python-dotenv # load .env file
-sentence-transformers   # create embeddings
-scikit-learn    # keyword-search
+sentence-transformers   # create local embeddings
+scikit-learn    # keyword-search (TF-IDF)
 numpy   # numerical python
 jev-reranker # fast decision model for reranking & noise filtering
+
+# LangChain Orchestration & Workflows
+langchain>=1.5.0
+langchain-core>=1.8.0
+langchain-community>=0.4.0
+langchain-groq>=1.2.0
+langchain-anthropic>=1.7.0
+langchain-text-splitters>=1.1.0
 
 
 # python -m venv venv

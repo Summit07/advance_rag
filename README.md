@@ -1,8 +1,8 @@
 # 🚀 Advance RAG (Retrieval-Augmented Generation)
 
-An end-to-end, production-ready **Advanced Hybrid RAG** application built with a high-performance **FastAPI** backend and a sleek, interactive **Next.js** frontend.
+An end-to-end, production-ready **Advanced Hybrid RAG** application built with a high-performance **FastAPI** backend and a sleek, interactive **Next.js** frontend, orchestrated seamlessly using **LangChain LCEL (LangChain Expression Language)**.
 
-This project implements advanced retrieval techniques including **Multi-Query Expansion**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, **Jev Fast Decision Reranking**, and **Grounded Generation via Groq (Primary) with Anthropic Claude Fallback**, complete with full UI explainability and retrieval score inspection.
+This project implements advanced retrieval techniques including **LangChain Pipeline Orchestration**, **Multi-Query Expansion Chains**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, **Jev Fast Decision Reranking (TypeSafe AI)**, and **Grounded Generation via Groq (Primary) with Anthropic Claude Fallback**, complete with full UI explainability and retrieval score inspection.
 
 ---
 
@@ -12,8 +12,9 @@ This project implements advanced retrieval techniques including **Multi-Query Ex
 - [System Architecture & Working Flow](#-system-architecture--working-flow)
   - [1. Ingestion & Indexing Pipeline](#1-ingestion--indexing-pipeline)
   - [2. Hybrid Retrieval & Generation Pipeline](#2-hybrid-retrieval--generation-pipeline)
+- [🦜🔗 LangChain Workflow Orchestration](#-langchain-workflow-orchestration)
 - [Project Directory Structure](#-project-directory-structure)
-- [Backend Deep Dive (FastAPI)](#-backend-deep-dive-fastapi)
+- [Backend Deep Dive (FastAPI & LangChain)](#-backend-deep-dive-fastapi--langchain)
   - [Core Technologies](#core-technologies)
   - [API Endpoints Reference](#api-endpoints-reference)
 - [Frontend Deep Dive (Next.js)](#-frontend-deep-dive-nextjs)
@@ -29,17 +30,18 @@ This project implements advanced retrieval techniques including **Multi-Query Ex
 
 ## 🌟 Overview & Key Features
 
-Unlike standard naive RAG systems that rely solely on dense semantic vector matching, **Advance RAG** solves common retrieval pitfalls (vocabulary mismatch, lost in the middle, and poor recall) using a multi-stage hybrid pipeline:
+Unlike standard naive RAG systems that rely solely on dense semantic vector matching, **Advance RAG** solves common retrieval pitfalls (vocabulary mismatch, lost in the middle, and poor recall) using a multi-stage hybrid pipeline arranged via LangChain:
 
+- 🦜🔗 **LangChain LCEL Orchestration**: End-to-end modular pipeline (`backend/rag_chain.py`) tying together document creation, vector stores, multi-query formulation, hybrid retrievers, Jev decision gating, and resilient generation.
 - 🌐 **Automated Webpage Ingestion**: Clean HTML scraping via BeautifulSoup4, stripping irrelevant boilerplate (scripts, styles, nav, footer).
-- 🧩 **Sliding-Window Text Chunking**: 120-word chunks with a 25-word overlap to preserve semantic context across chunk boundaries.
-- ⚡ **Local Dense Vector Embeddings**: Uses `sentence-transformers/all-MiniLM-L6-v2` locally (no external embedding API fees or rate limits) stored in **ChromaDB** with cosine distance.
+- 🧩 **Sliding-Window Text Chunking**: 120-word chunks with a 25-word overlap to preserve semantic context across chunk boundaries wrapped in LangChain `Document` abstractions.
+- ⚡ **Local Dense Vector Embeddings**: Uses `sentence-transformers/all-MiniLM-L6-v2` locally via a LangChain `Embeddings` interface (no external embedding API fees or rate limits) stored in **ChromaDB** with cosine distance.
 - 🔎 **Sparse Keyword Search**: In-memory **TF-IDF Vectorizer** (scikit-learn) capturing domain-specific terminology, acronyms, and exact keywords.
-- 🔀 **Multi-Query Expansion**: Uses Claude to rephrase user questions into alternative search queries to maximize retrieval recall.
+- 🔀 **Multi-Query Expansion**: LangChain prompt template and LLM runnable to rephrase user questions into alternative search queries to maximize retrieval recall.
 - ⚖️ **Weighted Hybrid Fusion**: Combines semantic and keyword scores using the weighted formula:
   $$\text{Score} = 0.65 \times \text{Semantic} + 0.35 \times \text{Keyword}$$
 - ⚡ **Jev Fast Decision Reranker (TypeSafe AI)**: High-speed decision model evaluating evidence usefulness, filtering out noise below a strict cutoff threshold (default 0.20), cutting LLM token costs and latency before generation.
-- ⚡ **Dual LLM Architecture (Groq + Claude Fallback)**: Ultra-fast generation using Groq as the primary engine (e.g. `openai/gpt-oss-120b` or `llama-3.3-70b-versatile`), with automatic fallback to Anthropic Claude.
+- ⚡ **Dual LLM Architecture (Groq + Claude Fallback)**: Resilient generation using LangChain `ChatGroq.with_fallbacks([ChatAnthropic])` for high speed and high availability.
 - 🛡️ **Grounded Synthesis**: Produces strictly grounded responses citing indexed sources and avoiding hallucination.
 - 🖥️ **Full UI Explainability**: Inspect query variations, similarity match percentages, source excerpts, and backend metrics in real-time.
 
