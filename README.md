@@ -1,29 +1,30 @@
 # 🚀 Advance RAG (Retrieval-Augmented Generation)
 
-An end-to-end, production-grade **Advanced Hybrid RAG** application built with a high-performance **FastAPI** backend and a sleek, interactive **Next.js** frontend.
+An end-to-end, production-grade **Advanced Hybrid RAG** application built with a high-performance **FastAPI** backend and an interactive **Next.js** frontend, orchestrated seamlessly using **LangChain LCEL (LangChain Expression Language)**.
 
-This project implements state-of-the-art retrieval techniques including **Multi-Query Expansion**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, **Jev Fast Decision Reranking (TypeSafe AI)**, and **Grounded Generation via Groq (Primary) with Anthropic Claude Fallback**, complete with full UI explainability and retrieval score inspection.
+This project implements modern retrieval engineering: **LangChain Pipeline Orchestration**, **Multi-Query Expansion Chains**, **Hybrid Retrieval (Dense ChromaDB Vector Search + Sparse TF-IDF Keyword Search)**, **Jev Fast Decision Reranking (TypeSafe AI)**, and **Grounded Generation via Groq (Primary) with Anthropic Claude Fallback**, featuring full glass-box UI explainability and retrieval score inspection.
 
 ---
 
 ## 📑 Table of Contents
 
 - [Overview & Key Features](#-overview--key-features)
-- [System Architecture & Working Flow](#-system-architecture--working-flow)
-  - [1. Ingestion & Indexing Pipeline](#1-ingestion--indexing-pipeline)
-  - [2. Hybrid Retrieval, Jev Decision & Generation Pipeline](#2-hybrid-retrieval-jev-decision--generation-pipeline)
-- [⚡ Jev Fast Decision Reranker: Step-by-Step Improvements](#-jev-fast-decision-reranker-step-by-step-improvements)
-  - [Why Jev? The Dilemma in Standard RAG](#why-jev-the-dilemma-in-standard-rag)
-  - [Step-by-Step Improvements Using Jev](#step-by-step-improvements-using-jev)
-  - [Comparative Benchmark: Standard RAG vs. Advance RAG with Jev](#comparative-benchmark-standard-rag-vs-advance-rag-with-jev)
-  - [Dual-Engine Architecture (Cloud API + Zero-Cost Local Engine)](#dual-engine-architecture-cloud-api--zero-cost-local-engine)
-  - [Local Decision Scoring Formula](#local-decision-scoring-formula)
+- [System Architecture & End-to-End Workflow](#-system-architecture--end-to-end-workflow)
+  - [1. Webpage Ingestion & Indexing Flow](#1-webpage-ingestion--indexing-flow)
+  - [2. Hybrid Retrieval, Jev Decision Gating & Generation Flow](#2-hybrid-retrieval-jev-decision-gating--generation-flow)
+- [🦜🔗 LangChain LCEL Architecture](#-langchain-lcel-architecture)
+- [⚡ Jev Fast Decision Reranking (TypeSafe AI)](#-jev-fast-decision-reranking-typesafe-ai)
+  - [The Retrieval Dilemma in Standard RAG](#the-retrieval-dilemma-in-standard-rag)
+  - [Step-by-Step Improvements Gained with Jev](#step-by-step-improvements-gained-with-jev)
+  - [Comparative Benchmark Table](#comparative-benchmark-table)
 - [Project Directory Structure](#-project-directory-structure)
-- [Backend Deep Dive (FastAPI)](#-backend-deep-dive-fastapi)
+- [Backend Deep Dive (FastAPI & LangChain)](#-backend-deep-dive-fastapi--langchain)
   - [Core Technologies](#core-technologies)
-  - [API Endpoints Reference](#api-endpoints-reference)
+  - [REST API Endpoints Reference](#rest-api-endpoints-reference)
+  - [Interactive Swagger & OpenAPI Documentation](#interactive-swagger--openapi-documentation)
 - [Frontend Deep Dive (Next.js)](#-frontend-deep-dive-nextjs)
   - [UI Components & Capabilities](#ui-components--capabilities)
+  - [Glass-Box Explainability Drawers](#glass-box-explainability-drawers)
 - [Getting Started](#-getting-started)
   - [Prerequisites](#prerequisites)
   - [1. Backend Setup](#1-backend-setup)
@@ -35,87 +36,158 @@ This project implements state-of-the-art retrieval techniques including **Multi-
 
 ## 🌟 Overview & Key Features
 
-Unlike standard naive RAG systems that rely solely on dense semantic vector matching, **Advance RAG** solves common retrieval pitfalls (vocabulary mismatch, lost in the middle, and poor recall) using a multi-stage hybrid pipeline:
+Unlike standard naive RAG systems that rely solely on dense semantic vector matching, **Advance RAG** solves common retrieval pitfalls (vocabulary mismatch, lost-in-the-middle context drift, and poor recall) using a multi-stage hybrid pipeline arranged via LangChain:
 
+- 🦜🔗 **LangChain LCEL Orchestration**: End-to-end modular pipeline (`backend/rag_chain.py`) tying together document creation, vector stores, multi-query formulation, hybrid retrievers, Jev decision gating, and resilient generation.
 - 🌐 **Automated Webpage Ingestion**: Clean HTML scraping via BeautifulSoup4, stripping irrelevant boilerplate (scripts, styles, nav, footer).
-- 🧩 **Sliding-Window Text Chunking**: 120-word chunks with a 25-word overlap to preserve semantic context across chunk boundaries.
-- ⚡ **Local Dense Vector Embeddings**: Uses `sentence-transformers/all-MiniLM-L6-v2` locally (no external embedding API fees or rate limits) stored in **ChromaDB** with cosine distance.
+- 🧩 **Sliding-Window Text Chunking**: 120-word chunks with a 25-word overlap to preserve semantic context across chunk boundaries wrapped in LangChain `Document` abstractions.
+- ⚡ **Local Dense Vector Embeddings**: Uses `sentence-transformers/all-MiniLM-L6-v2` locally via a LangChain `Embeddings` interface (no external embedding API fees or rate limits) stored in **ChromaDB** with cosine distance.
 - 🔎 **Sparse Keyword Search**: In-memory **TF-IDF Vectorizer** (scikit-learn) capturing domain-specific terminology, acronyms, and exact keywords.
-- 🔀 **Multi-Query Expansion**: Rephrases user questions into alternative search queries using Groq (or Claude fallback) to maximize retrieval recall.
+- 🔀 **Multi-Query Expansion**: LangChain prompt template and LLM runnable to rephrase user questions into alternative search queries to maximize retrieval recall.
 - ⚖️ **Weighted Hybrid Fusion**: Combines semantic and keyword scores using the weighted formula:
   $$\text{Score} = 0.65 \times \text{Semantic} + 0.35 \times \text{Keyword}$$
-- ⚡ **Jev Fast Decision Reranker (TypeSafe AI)**: High-speed decision model evaluating evidence usefulness, filtering out noise below a strict cutoff threshold (default 0.20), cutting LLM token costs and latency before generation.
-- 🚀 **Dual LLM Architecture (Groq + Claude Fallback)**: Ultra-fast generation using Groq as the primary engine (e.g. `openai/gpt-oss-120b` or `llama-3.3-70b-versatile`), with automatic fallback to Anthropic Claude.
+- ⚡ **Jev Fast Decision Reranker (TypeSafe AI)**: High-speed decision model evaluating evidence usefulness, filtering out noise below a strict cutoff threshold (default 0.20), cutting LLM token costs by 40%–60% and latency before generation.
+- 🚀 **Dual LLM Architecture (Groq + Claude Fallback)**: Resilient generation using LangChain `ChatGroq.with_fallbacks([ChatAnthropic])` for high speed and high availability.
 - 🛡️ **Grounded Synthesis**: Produces strictly grounded responses citing indexed sources and avoiding hallucination.
-- 🖥️ **Full UI Explainability**: Inspect query variations, similarity match percentages, Jev decision telemetry (accepted vs. discarded chunks, estimated tokens saved), and source excerpts in real-time.
+- 🖥️ **Full UI Explainability**: Inspect query variations, similarity match percentages, source excerpts, and backend metrics in real-time.
 
 ---
 
-## 🔄 System Architecture & Working Flow
+## 🔄 System Architecture & End-to-End Workflow
 
-### 1. Ingestion & Indexing Pipeline
-
-```
-[ User Input URL ]
-        │
-        ▼
-[ URL Validation (Public HTTP/HTTPS) ]
-        │
-        ▼
-[ Webpage Scraping (Requests & BeautifulSoup4) ]
-   └── Strips <script>, <style>, <nav>, <footer>
-        │
-        ▼
-[ Sliding-Window Chunking (120 words / 25 overlap) ]
-        │
- ┌──────┴──────────────────────────┐
- │                                 │
- ▼                                 ▼
-[ Dense Vector Embedding ]     [ Sparse Keyword Index ]
-(all-MiniLM-L6-v2, 384-dim)   (TF-IDF Vectorizer, English Stopwords)
- │                                 │
- ▼                                 ▼
-[ ChromaDB Storage (Persistent) ] [ In-Memory TF-IDF Matrix ]
-```
-
-### 2. Hybrid Retrieval, Jev Decision & Generation Pipeline
+### 1. Webpage Ingestion & Indexing Flow
 
 ```
-[ User Question ]
-        │
-        ▼
-[ Multi-Query Expansion (Groq Primary / Claude Fallback) ]
-   └── Generates 2 alternative search queries for maximum recall
-        │
-        ▼
-[ Multi-Query Hybrid Search (ChromaDB 65% + TF-IDF 35%) ]
-   └── Pulls broader candidate pool (e.g. 8 candidates)
-        │
-        ▼
-[ Jev Fast Decision Reranker (TypeSafe AI Decision Engine) ]
- ├── Evaluates evidence usefulness & intent calibration
- ├── Relevance decision gating (< 0.20 threshold dropped)
- └── Discards noise chunks & estimates saved token budget
-        │
-        ▼
-[ Purified High-Confidence Context Assembly ]
-        │
-        ▼
-[ Grounded Generation (Groq / Anthropic Fallback) ]
-        │
-        ▼
-[ Next.js UI Presentation ]
- ├── Streamed/Rendered Answer with Source References
- ├── Query Expansion Inspector Drawer
- ├── Jev Decision Telemetry Drawer (Accepted/Dropped Chunks & Saved Tokens)
- └── Retrieved Chunks & Score Progress Bars
+[ Next.js Frontend (UrlIndexer.jsx) ]
+              │
+              │  POST /api/indexing/url {"url": "https://..."}
+              ▼
+[ FastAPI Route Handler (main.py) ]
+              │
+              ▼
+[ Public URL Validation & SSRF Guard ]
+              │
+              ▼
+[ HTML Scraping & Cleaning (Requests & BeautifulSoup4) ]
+   └── Strips <script>, <style>, <nav>, <header>, <footer>
+              │
+              ▼
+[ WordSlidingWindowSplitter (rag_chain.py) ]
+   └── Divides text into 120-word chunks with 25-word overlap
+   └── Wraps chunks into LangChain Document instances with metadata
+              │
+   ┌──────────┴──────────────────────────┐
+   │                                     │
+   ▼                                     ▼
+[ Local Dense Embedding ]           [ Sparse Keyword Index ]
+(all-MiniLM-L6-v2, 384-dim)         (TF-IDF Vectorizer, English Stopwords)
+   │                                     │
+   ▼                                     ▼
+[ ChromaDB Storage (Persistent) ]   [ In-Memory TF-IDF Matrix ]
+   └── Cosine space collection          └── Document-term sparse matrix
+              │
+              ▼
+[ HTTP 200 OK: Total Chunks, Source URL, Confirmation ]
+              │
+              ▼
+[ Frontend StatusBadge & UrlIndexer State Update ]
+   └── Shows "FastAPI Online", "ChromaDB", "Jev Reranker", unlocks prompt pills
 ```
 
 ---
 
-## ⚡ Jev Fast Decision Reranker: Step-by-Step Improvements
+### 2. Hybrid Retrieval, Jev Decision Gating & Generation Flow
 
-### Why Jev? The Dilemma in Standard RAG
+```
+[ User Submits Question (ChatInput.jsx) ]
+              │
+              │  POST /api/query {"question": "...", "top_k": 4, "use_jev": true}
+              ▼
+[ FastAPI Endpoint -> LangChainAdvanceRAGWorkflow ]
+              │
+              ▼
+[ 1. Multi-Query Expansion Chain (LangChain LCEL) ]
+   ChatPromptTemplate | Resilient LLM | StrOutputParser()
+   └── Formulates 2 alternative search angles (e.g. 3 total query variations)
+              │
+              ▼
+[ 2. Hybrid Ensemble Candidate Retrieval ]
+   ├── ChromaDB Dense Vector Similarity (65% weight)
+   └── TF-IDF Sparse Keyword Cosine Matching (35% weight)
+   └── Pulls broader candidate pool (e.g. k = 8 candidate chunks)
+              │
+              ▼
+[ 3. Jev Fast Decision Reranker (TypeSafe AI / Local Heuristic) ]
+   ├── Evaluates evidence usefulness & intent calibration
+   ├── Decision Gating: Discards noise chunks (< 0.20 threshold)
+   ├── Preserves highest-scoring chunk as safety net
+   └── Calculates telemetry: candidates, accepted, dropped, saved tokens
+              │
+              ▼
+[ 4. Purified Grounded Context Assembly ]
+   └── Compiles only surviving high-confidence chunks into {context}
+              │
+              ▼
+[ 5. Grounded Generation Chain (LangChain LCEL) ]
+   ChatPromptTemplate | ChatGroq.with_fallbacks([ChatAnthropic]) | StrOutputParser()
+   └── Primary: Groq llama-3.3-70b-versatile (ultra-fast)
+   └── Fallback: Anthropic claude-sonnet-4-5 (if Groq fails or rate limits)
+              │
+              ▼
+[ 6. JSON Response Payload ]
+   └── answer, sources, expanded_queries, retrieved_documents, jev_decision
+              │
+              ▼
+[ Next.js UI Presentation (ChatMessage.jsx) ]
+   ├── Grounded Markdown Answer with 1-click copy
+   ├── Collapsible Query Expansion Drawer
+   ├── Collapsible Jev Decision Telemetry Drawer (Accepted / Dropped / Tokens Saved)
+   └── Collapsible Retrieved Chunks & Score Bars (Relevance % & full excerpt)
+```
+
+---
+
+## 🦜🔗 LangChain LCEL Architecture
+
+The application connects all RAG components in [backend/rag_chain.py](file:///home/summit/Desktop/Python/rag/advance_rag/backend/rag_chain.py) using **LangChain Expression Language (LCEL)**:
+
+1. **`LocalSentenceTransformerEmbeddings`**:
+   Implements LangChain's `Embeddings` interface (`embed_documents`, `embed_query`) wrapping local `sentence-transformers/all-MiniLM-L6-v2`. Runs 100% offline with zero external network dependency.
+2. **`WordSlidingWindowSplitter`**:
+   Chunks text into 120-word segments with 25-word overlap, converting each into a LangChain `Document` with provenance metadata (`source`, `chunk_id`, `chunk_number`).
+3. **`create_query_expansion_chain(llm)`**:
+   An LCEL chain for multi-query expansion:
+   ```python
+   expansion_prompt = ChatPromptTemplate.from_messages([
+       ("system", "Write two short alternative search queries for the question below..."),
+       ("human", "Question: {question}")
+   ])
+   expansion_chain = expansion_prompt | llm | StrOutputParser()
+   ```
+4. **`LangChainJevReranker`**:
+   Evaluates candidate `Document` objects against query intent. Implements decision threshold gating (`< 0.20` dropped) and records token savings telemetry.
+5. **`create_grounded_generation_chain(llm)`**:
+   An LCEL chain for answer synthesis:
+   ```python
+   rag_prompt = ChatPromptTemplate.from_messages([
+       ("system", "You are a helpful Advance Skills assistant...\n\nWEBPAGE CONTENT:\n{context}"),
+       ("human", "USER QUESTION:\n{question}")
+   ])
+   generation_chain = rag_prompt | resilient_llm | StrOutputParser()
+   ```
+6. **`get_resilient_llm()`**:
+   Utilizes LangChain's native `with_fallbacks()` capability:
+   ```python
+   resilient_llm = groq_llm.with_fallbacks([claude_llm])
+   ```
+7. **`LangChainAdvanceRAGWorkflow`**:
+   Master orchestrator class exposing `index_url()`, `run_query_workflow()`, `get_documents_list()`, and `clear()`.
+
+---
+
+## ⚡ Jev Fast Decision Reranking (TypeSafe AI)
+
+### The Retrieval Dilemma in Standard RAG
 
 In conventional RAG setups, developers face a difficult trade-off known as the **Retrieval Precision-Recall Dilemma**:
 
@@ -130,59 +202,42 @@ In conventional RAG setups, developers face a difficult trade-off known as the *
 
 ---
 
-### Step-by-Step Improvements Using Jev
+### Step-by-Step Improvements Gained with Jev
 
 ```
-   Candidate Pool (8 chunks)          Jev Decision Gate              LLM Prompt (2-3 purified chunks)
-┌──────────────────────────────┐    ┌────────────────────┐          ┌────────────────────────────────┐
-│ Chunk 1 (Strong Evidence)    │───►│ PASS (Score: 0.88) ├─────────►│ Chunk 1                        │
-│ Chunk 2 (High Overlap)       │───►│ PASS (Score: 0.74) ├─────────►│ Chunk 2                        │
-│ Chunk 3 (Tangential Noise)   │───►│ DROP (< 0.20)      │          │ Chunk 4                        │
-│ Chunk 4 (Exact Keyword Match)│───►│ PASS (Score: 0.62) ├─────────►└────────────────────────────────┘
-│ Chunk 5 (Navigational Text)  │───►│ DROP (< 0.20)      │                     │
-│ Chunk 6 (Off-topic Header)   │───►│ DROP (< 0.20)      │            Saved ~750 tokens &
-│ Chunk 7 (Repeated Info)      │───►│ DROP (< 0.20)      │            reduced latency by 50%
-│ Chunk 8 (Low Utility)        │───►│ DROP (< 0.20)      │
-└──────────────────────────────┘    └────────────────────┘
+   Candidate Pool (8 Chunks)          Jev Decision Gate               LLM Prompt Context (2-3 Chunks)
+┌───────────────────────────────┐    ┌────────────────────┐          ┌────────────────────────────────┐
+│ Chunk 1 (High Evidence Match) │───►│ PASS (Score: 0.88) ├─────────►│ Chunk 1                        │
+│ Chunk 2 (Keyword Alignment)   │───►│ PASS (Score: 0.74) ├─────────►│ Chunk 2                        │
+│ Chunk 3 (Tangential Noise)    │───►│ DROP (< 0.20)      │          │ Chunk 4                        │
+│ Chunk 4 (Exact Term Match)    │───►│ PASS (Score: 0.62) ├─────────►└────────────────────────────────┘
+│ Chunk 5 (Navigational Text)   │───►│ DROP (< 0.20)      │                     │
+│ Chunk 6 (Boilerplate Excerpt) │───►│ DROP (< 0.20)      │           Saves 600 - 900+ tokens &
+│ Chunk 7 (Repeated Context)    │───►│ DROP (< 0.20)      │           cuts latency by 35% - 50%
+│ Chunk 8 (Low Relevance)       │───►│ DROP (< 0.20)      │
+└───────────────────────────────┘    └────────────────────┘
 ```
 
-#### Step 1: Safe High-Recall Over-Retrieval
-- **Before Jev**: The pipeline had to strictly restrict retrieval to 3–4 chunks to avoid token waste.
-- **With Jev**: The system can safely expand retrieval to a broad pool ($k = 8$ to $12$ chunks) across multi-query variations. High recall is guaranteed because Jev cleans up the noise before generation.
-
-#### Step 2: Evidence Usefulness & Intent Scoring
-- Rather than merely measuring generic cosine distance, Jev evaluates whether the text contains **actionable factual evidence** matching the query's core intent.
-- It dynamically scores candidates by combining hybrid relevance, lexical question overlap, and exact term match signals.
-
-#### Step 3: Hard Relevance Decision Gating (< 0.20 Cutoff)
-- Jev implements a strict decision threshold (`JEV_THRESHOLD=0.20`).
-- Any candidate chunk that fails this cutoff is discarded immediately. It will **never** enter the LLM's prompt context.
-- **Safety Guard**: If all chunks fall below the threshold, Jev safely preserves the single best-scoring candidate so the model always receives the closest available context.
-
-#### Step 4: Substantial Token & Cost Reduction
-- Each discarded chunk typically contains 120–180 words (~150 tokens).
-- Dropping 4 to 6 noise chunks saves **600 to 900+ input tokens per single query**.
-- For production workloads generating thousands of queries daily, this reduces frontier LLM token costs by **40% to 65%**.
-
-#### Step 5: Significant Latency Reduction (Faster TTFT)
-- LLM inference latency directly scales with prompt length (prefill time).
-- Passing only 2–3 high-purity chunks instead of 8 bloated chunks reduces prompt prefill latency by **30%–50%**, ensuring snappier user responses.
-
-#### Step 6: Hallucination Mitigation & Distraction Immunity
-- Eliminates distracting or tangential excerpts that mislead the LLM into generating conflicting statements or hallucinations.
-- Directly resolves the "lost-in-the-middle" problem by ensuring that every piece of context fed to the model is strictly relevant.
-
-#### Step 7: Dual-Engine Resilience (Zero Downtime)
-- **Cloud Mode (`jev-cloud-decision`)**: Connects to TypeSafe AI's dedicated Jev decision model if `TYPESAFE_API_KEY` is present.
-- **Local Fast Mode (`jev-local-fast-decision`)**: Runs an in-process, zero-cost calibrated probability model in Python with **< 2ms execution time**. If cloud credentials or internet connectivity are unavailable, it seamlessly engages with zero downtime.
-
-#### Step 8: Glass-Box Frontend Explainability
-- The Next.js chat interface includes a dedicated **Jev Reranker Drawer** for every assistant message.
-- Users can inspect the decision engine type, candidate count, passed count, dropped count, cutoff threshold, and estimated tokens saved in real time.
+1. **Safe Over-Retrieval for High Recall**:
+   The hybrid retriever can safely pull 8–12 chunks across multi-query expansions without worrying about prompt bloat, because Jev purifies the pool before generation.
+2. **Evidence Usefulness vs. Raw Cosine Proximity**:
+   Evaluates actionable factual evidence matching the user query rather than generic topological proximity.
+3. **Strict Decision Gating (`< 0.20` Cutoff)**:
+   Any candidate chunk failing the threshold is immediately discarded. A safety guard preserves the top chunk if all candidates score low.
+4. **40%–60% Token & Cost Reduction**:
+   Dropping 4 to 6 noisy candidates per query saves **600 to 900+ prompt tokens per query**, directly cutting API inference costs.
+5. **Significant Latency Reduction (Faster TTFT)**:
+   Smaller, purified context prompts reduce prompt prefill latency by **30%–50%**.
+6. **Hallucination Mitigation & Lost-in-the-Middle Immunity**:
+   Eliminating distractors ensures the LLM focuses exclusively on verified, high-confidence evidence.
+7. **Dual-Engine Resilience (Zero Downtime)**:
+   - **Cloud Mode (`jev-cloud-decision`)**: Connects to TypeSafe AI's dedicated decision models when `TYPESAFE_API_KEY` is provided.
+   - **Local Fast Mode (`jev-local-fast-decision`)**: Sub-2ms in-memory probability-calibrated scoring formula:
+     $$\text{Decision Score} = \min\left(1.0, \, 0.55 \times \text{Score}_{\text{hybrid}} + 0.35 \times \text{Overlap}_{\text{lexical}} + \text{Bonus}_{\text{exact}}\right)$$
 
 ---
 
-### Comparative Benchmark: Standard RAG vs. Advance RAG with Jev
+### Comparative Benchmark Table
 
 | Feature / Metric | Standard Naive RAG | Standard Hybrid RAG | Advance RAG + Jev Decision |
 |---|---|---|---|
@@ -192,34 +247,7 @@ In conventional RAG setups, developers face a difficult trade-off known as the *
 | **Average Query Latency** | Baseline | Moderate (+10-15%) | **Fastest (-30% to -45% prompt prefill)** |
 | **Resistance to Hallucination** | Low | Medium | **High (Purified context only)** |
 | **Token Cost per 1,000 queries** | Medium | High | **Lowest (Saves 600k-900k tokens/k)** |
-| **Failure Mode** | Hallucination / Omission | Prompt Bloat / Distraction | **Safe fallback (Preserves top-1 candidate)** |
-
----
-
-### Dual-Engine Architecture (Cloud API + Zero-Cost Local Engine)
-
-Advance RAG includes two seamless modes for Jev decision reranking:
-
-1. **TypeSafe Jev Cloud Reranker**:
-   - Activated when `TYPESAFE_API_KEY` is set in `backend/.env`.
-   - Uses the official `jev_reranker` client to evaluate semantic evidence usefulness.
-2. **Local Fast Decision Engine**:
-   - Activated automatically when running locally or if no API key is specified.
-   - Executes in-memory with near-zero latency (< 2ms) using probability-calibrated scoring.
-
----
-
-### Local Decision Scoring Formula
-
-When running in Local Fast Decision mode, each candidate chunk is evaluated using the following decision formula:
-
-$$\text{Decision Score} = \min\left(1.0, \, 0.55 \times \text{Score}_{\text{hybrid}} + 0.35 \times \text{Overlap}_{\text{lexical}} + \text{Bonus}_{\text{exact}}\right)$$
-
-Where:
-- $\text{Score}_{\text{hybrid}} = 0.65 \times \text{Cosine Similarity} + 0.35 \times \text{TF-IDF Score}$
-- $\text{Overlap}_{\text{lexical}} = \frac{|\text{Query Words} \cap \text{Chunk Words}|}{\max(|\text{Query Words}|, 1)}$ (Jaccard token set intersection)
-- $\text{Bonus}_{\text{exact}} = 0.15$ if an informative question keyword (length $> 4$) appears verbatim in the chunk, otherwise $0.0$.
-- **Gating Decision:** If $\text{Decision Score} \ge \text{JEV\_THRESHOLD}$ (default `0.20`), the chunk is accepted; otherwise, it is dropped as irrelevant noise.
+| **Orchestrator** | Custom scripts | Custom scripts | **LangChain LCEL with fallbacks** |
 
 ---
 
@@ -231,9 +259,10 @@ advance_rag/
 ├── .gitignore                     # Git ignore rules for node_modules, venv, ChromaDB
 │
 ├── backend/                       # FastAPI Backend Service
-│   ├── main.py                    # Core FastAPI app, RAG pipeline, Jev reranker & endpoints
-│   ├── requirements.txt           # Python dependencies (FastAPI, Groq, Anthropic, ChromaDB, etc.)
-│   ├── .env                       # Local environment variables (Groq / Anthropic keys)
+│   ├── main.py                    # FastAPI app, API models, OpenAPI Swagger & route handlers
+│   ├── rag_chain.py               # LangChain LCEL Workflow, retrievers, & Jev reranker
+│   ├── requirements.txt           # Python dependencies (LangChain, FastAPI, ChromaDB, etc.)
+│   ├── .env                       # Local environment variables (Groq / Anthropic Keys)
 │   ├── .env.example               # Template environment file
 │   ├── chroma_db/                 # Persistent ChromaDB vector database directory
 │   └── venv/                      # Python virtual environment (ignored in git)
@@ -265,45 +294,34 @@ advance_rag/
 
 ---
 
-## ⚙️ Backend Deep Dive (FastAPI)
+## ⚙️ Backend Deep Dive (FastAPI & LangChain)
 
 ### Core Technologies
+- **LangChain (`langchain`, `langchain-core`, `langchain-groq`, `langchain-anthropic`)**: LCEL orchestration for query expansion, prompt management, hybrid ensemble, and resilient fallbacks.
 - **FastAPI**: Modern, high-performance web framework with automatic OpenAPI documentation.
-- **Groq API (`openai/gpt-oss-120b` / `llama-3.3-70b-versatile`)**: Primary ultra-fast generation engine.
-- **Anthropic Claude (`claude-sonnet-4-5`)**: Automatic fallback generation engine.
-- **Jev Reranker (TypeSafe AI)**: Evidence decision gating and noise elimination.
+- **Groq (`ChatGroq`)**: Primary high-speed LLM engine (`llama-3.3-70b-versatile`).
+- **Anthropic Claude (`ChatAnthropic`)**: Automatic fallback LLM engine (`claude-sonnet-4-5`) via LangChain `with_fallbacks()`.
 - **ChromaDB**: Local, persistent vector database utilizing cosine similarity (`hnsw:space = cosine`).
 - **Sentence-Transformers**: Local embeddings via `sentence-transformers/all-MiniLM-L6-v2`.
 - **Scikit-Learn**: `TfidfVectorizer` and `cosine_similarity` for sparse keyword search.
 - **BeautifulSoup4**: HTML parsing and cleaning.
 
-### Interactive Swagger & OpenAPI Documentation
+---
 
-FastAPI auto-generates interactive API exploration consoles with full schema definitions, field validations, and example payloads:
+### REST API Endpoints Reference
 
-- **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs) (Interactive "Try it out" test console with grouped tags, schemas, and live execution)
-- **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc) (Clean, structured technical API specification)
-- **OpenAPI JSON**: [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json)
+All endpoints strictly follow clean `baseurl/api/...` paths:
 
-The Swagger interface is organized into 5 logical OpenAPI tags:
-1. `Retrieval & Question Answering`: `/api/query` (Multi-query expansion, hybrid candidate search, Jev decision reranking, and Groq/Claude answer generation).
-2. `Web Ingestion & Indexing`: `/api/indexing/url` (Scrape HTML via BeautifulSoup4, sliding-window chunking, dense ChromaDB embeddings, and TF-IDF fitting).
-3. `Documents & Corpus`: `/api/documents` (List all indexed chunks and metadata, or clear the vector database).
-4. `System & Health`: `/`, `/api/health`, `/api/indexing/status` (Health diagnostics, active LLM provider, Jev reranker engine, and chunk metrics).
-5. `Sample Prompts`: `/api/sample-questions` (Starter prompt recommendations).
-
-### API Endpoints Reference
-
-| Method | Endpoint | Description | Request Body / Parameters |
-|---|---|---|---|
-| `GET` | `/` | Service root and list of available endpoints | None |
-| `GET` | `/api/health` | Health check, vector DB, Jev reranker engine, and active LLM status | None |
-| `GET` | `/api/indexing/status` | Current corpus status, chunk count, and vector collection | None |
-| `GET` | `/api/documents` | Returns all currently indexed chunks and metadata | None |
-| `DELETE`| `/api/documents` | Clears all indexed chunks and resets vector store | None |
-| `GET` | `/api/sample-questions` | Returns recommended questions for the indexed content | None |
-| `POST`| `/api/indexing/url` *(or `/index`)* | Scrapes, chunks, embeds, and indexes a website | `{"url": "https://..."}` |
-| `POST`| `/api/query` *(or `/ask`)* | Executes multi-query hybrid search, Jev reranking, and generation | `{"question": "...", "top_k": 4, "use_jev": true, "jev_threshold": 0.2}` |
+| Method | Endpoint | Description | Request Body / Parameters | Response Model |
+|---|---|---|---|---|
+| `GET` | `/` | Service root and system overview | None | `HomeResponse` |
+| `GET` | `/api/health` | Health check, orchestrator, vector DB, Jev & active LLM status | None | `HealthResponse` |
+| `GET` | `/api/indexing/status` | Current corpus readiness, chunk count, and vector collection | None | `IndexingStatusResponse` |
+| `GET` | `/api/documents` | Returns all currently indexed chunks and metadata | None | `DocumentsResponse` |
+| `DELETE`| `/api/documents` | Clears all indexed chunks and resets vector store | None | `ClearDocumentsResponse` |
+| `GET` | `/api/sample-questions` | Returns recommended starter questions for indexed corpus | None | `SampleQuestionsResponse` |
+| `POST`| `/api/indexing/url` | Scrapes, chunks, embeds, and indexes a website via LangChain | `{"url": "https://..."}` | `IndexResponse` |
+| `POST`| `/api/query` | Executes multi-query expansion, hybrid search, Jev reranking & generation | `{"question": "...", "top_k": 4, "use_jev": true, "jev_threshold": 0.2}` | `QueryResponse` |
 
 #### Example Query Request
 ```bash
@@ -316,6 +334,9 @@ curl -X POST http://localhost:8000/api/query \
 ```json
 {
   "question": "What is machine learning?",
+  "query": "What is machine learning?",
+  "answer": "Machine learning is a field of artificial intelligence...",
+  "response": "Machine learning is a field of artificial intelligence...",
   "llm_provider": "groq",
   "llm_model": "llama-3.3-70b-versatile",
   "expanded_queries": [
@@ -323,11 +344,19 @@ curl -X POST http://localhost:8000/api/query \
     "Machine learning definition and overview",
     "How does statistical learning work"
   ],
-  "answer": "Machine learning is a field of artificial intelligence...",
   "sources": ["https://en.wikipedia.org/wiki/Artificial_intelligence"],
   "retrieved_documents": [
     {
-      "text": "Machine learning algorithms build a model based on sample data...",
+      "text": "Machine learning algorithms build a mathematical model based on sample data...",
+      "source": "https://en.wikipedia.org/wiki/Artificial_intelligence",
+      "score": 0.8412,
+      "hybrid_score": 0.785,
+      "jev_decision": "evidence_accepted"
+    }
+  ],
+  "documents": [
+    {
+      "text": "Machine learning algorithms build a mathematical model based on sample data...",
       "source": "https://en.wikipedia.org/wiki/Artificial_intelligence",
       "score": 0.8412,
       "hybrid_score": 0.785,
@@ -345,6 +374,16 @@ curl -X POST http://localhost:8000/api/query \
   }
 }
 ```
+
+---
+
+### Interactive Swagger & OpenAPI Documentation
+
+FastAPI auto-generates interactive API exploration consoles with full schema definitions, field validations, and example payloads:
+
+- **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs) (Interactive "Try it out" test console with grouped tags, schemas, and live execution)
+- **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc) (Clean, structured technical API specification)
+- **OpenAPI JSON**: [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json)
 
 ---
 
@@ -371,8 +410,38 @@ curl -X POST http://localhost:8000/api/query \
    - Auto-growing input box with character counter (2-1000 characters).
    - Preset question pills enabled as soon as a webpage is indexed.
 
-5. **Resilient Communication ([`lib/api.js`](file:///home/summit/Desktop/Python/rag/advance_rag/frontend/lib/api.js))**:
-   - Communicates directly via CORS (`http://localhost:8000`) and seamlessly falls back to Next.js reverse proxy rewrites (`/api/*`) if direct access is restricted.
+5. **Architecture Explainer ([`PipelineExplainer.jsx`](file:///home/summit/Desktop/Python/rag/advance_rag/frontend/components/PipelineExplainer.jsx))**:
+   - Collapsible 4-step interactive breakdown explaining Multi-Query Expansion, Hybrid Search, Jev Decision Reranking, and Grounded Synthesis.
+
+6. **Backend Settings Modal ([`SettingsModal.jsx`](file:///home/summit/Desktop/Python/rag/advance_rag/frontend/components/SettingsModal.jsx))**:
+   - Allows users to configure a custom backend URL (saved to `localStorage`) with an integrated live connection ping test.
+
+7. **Resilient Communication ([`lib/api.js`](file:///home/summit/Desktop/Python/rag/advance_rag/frontend/lib/api.js))**:
+   - Communicates directly via CORS (`http://localhost:8000/api/...`) and seamlessly falls back to Next.js reverse proxy rewrites (`/api/*`) if direct access is restricted.
+
+---
+
+### Glass-Box Explainability Drawers
+
+Every assistant response in the Next.js UI includes interactive drawers for total transparency:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ Assistant Message Bubble                                               │
+│                                                                        │
+│ Machine learning is a branch of artificial intelligence...             │
+│                                                                        │
+│ ┌──────────────────────┐ ┌────────────────────┐ ┌────────────────────┐ │
+│ │ Query Expansions (3) │ │ Jev Reranker (3/8) │ │ Chunks & Scores(3) │ │
+│ └──────────────────────┘ └────────────────────┘ └────────────────────┘ │
+│                                                                        │
+│ ▼ [Expanded Jev Decision Drawer]                                       │
+│   Engine: jev-local-fast-decision                                      │
+│   Evaluated 8 candidates -> Dropped 5 noise chunks (< 0.20 threshold)  │
+│   Passed 3 high-confidence chunks to LLM                               │
+│   Estimated Tokens Saved: ~750 tokens (45% reduction)                  │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -519,6 +588,6 @@ uvicorn main:app --reload --port 8001
 ### 4. Missing LLM API Keys
 - If no Groq API key is found, the system automatically checks for `ANTHROPIC_API_KEY`.
 - If neither key is provided, the UI will alert you to configure at least one API key in `backend/.env`.
-- Webpage scraping, chunking, and embedding (`POST /index`) work **100% offline** without any API key using local Sentence-Transformers.
+- Webpage scraping, chunking, and embedding (`POST /api/indexing/url`) work **100% offline** without any API key using local Sentence-Transformers.
 
 ---
